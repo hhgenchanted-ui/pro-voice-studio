@@ -1,108 +1,115 @@
 import os
 import subprocess
-from flask import Flask, request, send_file, jsonify, render_template_string
+from flask import Flask, jsonify, request, send_file
 from gradio_client import Client, handle_file
 import imageio_ffmpeg
-from ui import PAGE
+from ui import render_ui  # تأكد أن هذا يطابق اسم دالة الواجهة في ui.py
 
 app = Flask(__name__)
-UPLOAD_FOLDER = "temp_audio"
+
+# يقرأ المفتاح المجاني من إعدادات Render لمضاعفة الحصة اليومية
+HF_TOKEN = os.environ.get("HF_TOKEN", None)
+
+UPLOAD_FOLDER = "/tmp/pro_voice_studio"
 os.makedirs(UPLOAD_FOLDER, exist_ok=True)
-FFMPEG_PATH = imageio_ffmpeg.get_ffmpeg_exe()
 
-def convert_to_wav(input_path, output_path, max_seconds=10):
-    cmd = list((
-        FFMPEG_PATH, "-y", "-i", input_path,
-        "-t", str(max_seconds),
-        "-ar", "16000",
-        "-ac", "1",
-        "-af", "loudnorm",
-        "-c:a", "pcm_s16le",
-        output_path
-    ))
-    subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)
+# قائمة سيرفرات مجانية تعمل 24 ساعة بالتناوب التلقائي
+SPACES = [
+    "Plachta/Seed-VC",
+    "tonyassi/voice-clone",
+    "myshell-ai/OpenVoiceV2",
+    "fffiloni/FreeVC",
+]
 
-def convert_to_mp3(input_path, output_path):
-    cmd = list((
-        FFMPEG_PATH, "-y", "-i", input_path,
-        "-ar", "24000", "-ac", "1",
-        "-codec:a", "libmp3lame", "-b:a", "128k",
-        output_path
-    ))
-    subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)
+def convert_to_wav(input_path, output_path):
+    ffmpeg_exe = imageio_ffmpeg.get_ffmpeg_exe()
+    cmd = [
+        ffmpeg_exe,
+        "-y",
+        "-i",
+        input_path,
+        "-ar",
+        "22050",
+        "-ac",
+        "1",
+        output_path,
+    ]
+    subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 @app.route("/")
 def index():
-    return render_template_string(PAGE)
+    return render_ui()
 
-@app.route("/save_voiceprint", methods=list(("POST",)))
-def save_voiceprint():
-    if "file" not in request.files:
-        return jsonify({"error": "يرجى اختيار ملف أولاً"}), 400
-    file = request.files.get("file")
-    raw_path = os.path.join(UPLOAD_FOLDER, "raw_vp")
-    wav_path = os.path.join(UPLOAD_FOLDER, "voiceprint.wav")
-    file.save(raw_path)
-    try:
-        convert_to_wav(raw_path, wav_path, max_seconds=8)
-        size_kb = round(os.path.getsize(wav_path) / 1024, 1)
-        if size_kb < 5:
-            return jsonify({"error": "التسجيل قصير جداً أو فارغ"}), 400
-        return jsonify({"status": "success", "size_kb": size_kb})
-    except Exception as e:
-        return jsonify({"error": f"خطأ تحويل الصوت: {str(e)}"}), 500
-
-@app.route("/clone_voice", methods=list(("POST",)))
+@app.route("/clone", methods=["POST"])
 def clone_voice():
-    vp_wav = os.path.join(UPLOAD_FOLDER, "voiceprint.wav")
-    if not os.path.exists(vp_wav):
-        return jsonify({"error": "يرجى حفظ البصمة الصوتية أولاً"}), 400
-    if "acting_audio" not in request.files:
-        return jsonify({"error": "يرجى تسجيل صوتك التمثيلي أولاً"}), 400
+    source_file = request.files.get("source")  # الأداء التمثيلي
+    target_file = request.files.get("target")  # البصمة الصوتية
 
-    acting_file = request.files.get("acting_audio")
-    raw_act = os.path.join(UPLOAD_FOLDER, "raw_act")
-    act_wav = os.path.join(UPLOAD_FOLDER, "acting.wav")
-    acting_file.save(raw_act)
+    if not source_file or not target_file:
+        return jsonify({"error": "يرجى توفير ملف الأداء الصوتي وملف البصمة"}), 400
 
-    try:
-        convert_to_wav(raw_act, act_wav, max_seconds=10)
-    except Exception as e:
-        return jsonify({"error": f"خطأ في تجهيز الصوت: {str(e)}"}), 500
+    raw_source = os.path.join(UPLOAD_FOLDER, "raw_source.webm")
+    raw_target = os.path.join(UPLOAD_FOLDER, "raw_target.webm")
+    wav_source = os.path.join(UPLOAD_FOLDER, "source.wav")
+    wav_target = os.path.join(UPLOAD_FOLDER, "target.wav")
 
-    # محركات استنساخ صوت-إلى-صوت تعمل بدون قيود ZeroGPU
-    spaces = list((
-        "k2-fsa/text-to-speech",
-        "haoheliu/versatile_audio_super_resolution",
-        "Plachta/Seed-VC"
-    ))
-    
-    # استخدام محرك FreeVC / KNN-VC (يعمل على المعالج CPU بلا حدود أو حصص يومية)
-    try:
-        client = Client("bshall/knn-vc")
-        result = client.predict(
-            handle_file(act_wav),
-            handle_file(vp_wav),
-            api_name="/predict"
-        )
-        out_file = result if isinstance(result, str) else (result.get("path") if isinstance(result, dict) else result.pop())
-        if out_file and os.path.exists(out_file):
-            final_mp3 = os.path.join(UPLOAD_FOLDER, "cloned_output.mp3")
-            convert_to_mp3(out_file, final_mp3)
-            mp3_kb = round(os.path.getsize(final_mp3) / 1024, 1)
-            return jsonify({"status": "success", "size_kb": mp3_kb})
-    except Exception as e:
-        return jsonify({"error": f"تفاصيل المحرك: {str(e)}"}), 503
+    source_file.save(raw_source)
+    target_file.save(raw_target)
+
+    convert_to_wav(raw_source, wav_source)
+    convert_to_wav(raw_target, wav_target)
+
+    for space in SPACES:
+        try:
+            client = Client(space, hf_token=HF_TOKEN)
+
+            if space == "Plachta/Seed-VC":
+                result = client.predict(
+                    source=handle_file(wav_source),
+                    target=handle_file(wav_target),
+                    diffusion_steps=25,
+                    length_adjust=1.0,
+                    inference_cfg_rate=0.7,
+                    f0_condition=True,
+                    auto_f0_adjust=True,
+                    pitch_shift=0,
+                    api_name="/predict",
+                )
+            else:
+                result = client.predict(
+                    handle_file(wav_source), handle_file(wav_target)
+                )
+
+            output_wav = result if isinstance(result, (list, tuple)) else result
+
+            final_mp3 = os.path.join(UPLOAD_FOLDER, "output.mp3")
+            ffmpeg_exe = imageio_ffmpeg.get_ffmpeg_exe()
+            subprocess.run(
+                [ffmpeg_exe, "-y", "-i", output_wav, final_mp3],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+
+            return jsonify({"status": "success", "audio_url": "/get_audio"})
+
+        except Exception:
+            continue
+
+    return (
+        jsonify({"error": "جميع السيرفرات مزدحمة حالياً، يرجى المحاولة بعد دقيقة"}),
+        503,
+    )
 
 @app.route("/get_audio")
 def get_audio():
-    final_mp3 = os.path.join(UPLOAD_FOLDER, "cloned_output.mp3")
-    if not os.path.exists(final_mp3):
-        return "Not found", 404
-    return send_file(final_mp3, mimetype="audio/mpeg")
+    final_mp3 = os.path.join(UPLOAD_FOLDER, "output.mp3")
+    if os.path.exists(final_mp3):
+        return send_file(final_mp3, mimetype="audio/mpeg", as_attachment=True)
+    return "الملف غير موجود", 404
 
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=int(os.environ.get("PORT", 5000)))
+            
     
     
                 
