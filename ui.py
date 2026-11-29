@@ -1,131 +1,140 @@
-PAGE = '''<!DOCTYPE html>
+HTML_UI = """<!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Pro Voice Studio</title>
+    <title>Pro Voice Studio - استنساخ الصوت بنفس المشاعر</title>
     <style>
-        body { background: #0f172a; color: #f8fafc; font-family: sans-serif; padding: 16px; display: flex; flex-direction: column; align-items: center; }
-        .card { background: #1e293b; border: 1px solid #334155; border-radius: 14px; padding: 18px; width: 100%; max-width: 460px; margin-bottom: 16px; box-sizing: border-box; }
-        h3 { margin-top: 0; font-size: 16px; }
-        .btn { width: 100%; padding: 12px; border: none; border-radius: 10px; font-size: 15px; font-weight: bold; cursor: pointer; margin-top: 10px; color: white; text-decoration: none; display: block; text-align: center; box-sizing: border-box; }
-        .btn-blue { background: #0284c7; }
-        .btn-green { background: #16a34a; }
-        .btn-red { background: #dc2626; }
-        .btn-gray { background: #475569; }
-        .row { display: flex; gap: 10px; margin-top: 10px; }
-        .row .btn { margin-top: 0; }
-        input[type="file"] { width: 100%; padding: 10px; background: #0f172a; border: 1px solid #334155; border-radius: 8px; color: #cbd5e1; box-sizing: border-box; }
-        .status { text-align: center; margin-top: 10px; font-size: 14px; color: #38bdf8; word-break: break-word; }
-        .error { color: #f87171; }
-        .success { color: #4ade80; }
-        audio { width: 100%; margin-top: 12px; }
+        body { background-color: #0d1117; color: #f0f6fc; font-family: system-ui, -apple-system, sans-serif; margin: 0; padding: 15px; display: flex; flex-direction: column; align-items: center; }
+        .card { background: #161b22; border: 1px solid #30363d; border-radius: 14px; padding: 20px; width: 100%; max-width: 480px; margin-bottom: 18px; box-sizing: border-box; }
+        h2 { font-size: 1.15rem; margin-top: 0; text-align: center; color: #58a6ff; }
+        input[type="file"] { width: 100%; background: #0d1117; border: 1px solid #30363d; color: #c9d1d9; padding: 10px; border-radius: 8px; margin-bottom: 12px; box-sizing: border-box; }
+        .btn-row { display: flex; gap: 10px; margin-bottom: 12px; }
+        button { width: 100%; padding: 12px; border: none; border-radius: 8px; font-weight: bold; font-size: 1rem; cursor: pointer; transition: 0.2s; }
+        .btn-blue { background: #1f6feb; color: white; }
+        .btn-blue:hover { background: #388bfd; }
+        .btn-red { background: #da3633; color: white; }
+        .btn-gray { background: #30363d; color: white; }
+        .status { text-align: center; font-size: 0.9rem; margin-top: 8px; min-height: 22px; }
+        .ok { color: #3fb950; }
+        .err { color: #f85149; }
+        audio { width: 100%; margin-top: 12px; border-radius: 8px; }
     </style>
 </head>
 <body>
+
     <div class="card">
-        <h3>1️⃣ البصمة الصوتية المستهدفة (فيديو أو صوت)</h3>
-        <input type="file" id="voiceFile" accept="audio/*,video/*">
-        <button class="btn btn-blue" onclick="uploadVoiceprint()">💾 رفع وحفظ البصمة من ملف</button>
-        <div class="row">
-            <button class="btn btn-red" id="recVpBtn" onclick="startRec('vp')">🔴 تسجيل البصمة</button>
-            <button class="btn btn-gray" id="stopVpBtn" onclick="stopRec('vp')" disabled>⏹️ حفظ البصمة</button>
+        <h2>1️⃣ البصمة الصوتية (الصوت المستهدف)</h2>
+        <input type="file" id="targetFile" accept="audio/*,video/*">
+        <button class="btn-blue" onclick="uploadTarget()">💾 رفع وحفظ البصمة من ملف</button>
+        <div class="btn-row" style="margin-top: 12px;">
+            <button class="btn-red" id="recTargetBtn" onclick="toggleRecord('target')">🔴 تسجيل البصمة</button>
+            <button class="btn-gray" id="stopTargetBtn" onclick="stopRecord('target')" disabled>⏹️ حفظ البصمة</button>
         </div>
-        <div id="vpStatus" class="status"></div>
+        <div id="targetStatus" class="status"></div>
     </div>
+
     <div class="card">
-        <h3>2️⃣ الدبلجة التمثيلية (استنساخ الصوت بنفس مشاعرك)</h3>
-        <div class="row">
-            <button class="btn btn-red" id="recActBtn" onclick="startRec('act')">🔴 ابدأ التمثيل</button>
-            <button class="btn btn-gray" id="stopActBtn" onclick="stopRec('act')" disabled>⏹️ إيقاف</button>
+        <h2>2️⃣ الدبلجة التمثيلية (استنساخ الصوت بنفس مشاعرك)</h2>
+        <div class="btn-row">
+            <button class="btn-red" id="recSourceBtn" onclick="toggleRecord('source')">🔴 ابدأ التمثيل</button>
+            <button class="btn-gray" id="stopSourceBtn" onclick="stopRecord('source')" disabled>⏹️ إيقاف</button>
         </div>
-        <div id="actStatus" class="status"></div>
-        <audio id="previewAudio" controls style="display:none;"></audio>
-        <button class="btn btn-blue" onclick="cloneVoiceToVoice()">✨ استنساخ الصوت بنفس مشاعري</button>
+        <div id="sourceStatus" class="status"></div>
+        <audio id="previewAudio" controls></audio>
+        <br><br>
+        <button class="btn-blue" id="cloneBtn" onclick="cloneVoice()">✨ استنساخ الصوت بنفس مشاعري</button>
         <div id="cloneStatus" class="status"></div>
-        <audio id="resultAudio" controls preload="metadata"></audio>
-        <a id="dlBtn" class="btn btn-green" href="/get_audio" download="cloned_voice.mp3" style="display:none;">⬇️ تحميل الصوت المستنسخ</a>
+        <audio id="resultAudio" controls></audio>
     </div>
-    <script>
-        let mediaRecorder, actingBlob = null;
-        let audioChunks = new Array();
 
-        async function startRec(type) {
-            try {
-                const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-                audioChunks = new Array();
-                mediaRecorder = new MediaRecorder(stream);
-                mediaRecorder.ondataavailable = e => { if (e.data.size > 0) audioChunks.push(e.data); };
-                mediaRecorder.onstop = async () => {
-                    stream.getTracks().forEach(t => t.stop());
-                    const blob = new Blob(audioChunks, { type: 'audio/webm' });
-                    if (type === 'vp') await sendVoiceprintBlob(blob);
-                    else {
-                        actingBlob = blob;
-                        const prev = document.getElementById('previewAudio');
-                        prev.src = URL.createObjectURL(blob);
-                        prev.style.display = "block";
-                        document.getElementById('actStatus').innerHTML = `<span class="success">✅ تم تسجيل الأداء (${Math.round(blob.size/1024)} KB) - اسمعه بالأسفل</span>`;
-                    }
-                };
-                mediaRecorder.start();
-                document.getElementById(type === 'vp' ? 'recVpBtn' : 'recActBtn').disabled = true;
-                document.getElementById(type === 'vp' ? 'stopVpBtn' : 'stopActBtn').disabled = false;
-                document.getElementById(type === 'vp' ? 'vpStatus' : 'actStatus').innerText = "🎙️ جاري التسجيل...";
-            } catch (err) { alert("يرجى السماح بالميكروفون"); }
-        }
+<script>
+    let mediaRecorder, audioChunks = [], sourceBlob = null, currentMode = '';
 
-        function stopRec(type) {
-            if (mediaRecorder && mediaRecorder.state !== "inactive") mediaRecorder.stop();
-            document.getElementById(type === 'vp' ? 'recVpBtn' : 'recActBtn').disabled = false;
-            document.getElementById(type === 'vp' ? 'stopVpBtn' : 'stopActBtn').disabled = true;
-        }
+    async function uploadTarget() {
+        const fileInput = document.getElementById('targetFile');
+        const status = document.getElementById('targetStatus');
+        if (!fileInput.files.length) { status.innerHTML = '<span class="err">❌ اختر ملف صوت أو فيديو أولاً</span>'; return; }
+        
+        const formData = new FormData();
+        formData.append('target', fileInput.files[0]);
+        status.innerHTML = '⏳ جاري رفع وحفظ البصمة...';
+        
+        try {
+            const res = await fetch('/save_target', { method: 'POST', body: formData });
+            const data = await res.json();
+            if (res.ok) status.innerHTML = '<span class="ok">✅ ' + data.message + '</span>';
+            else status.innerHTML = '<span class="err">❌ ' + (data.error || 'خطأ في الحفظ') + '</span>';
+        } catch (e) { status.innerHTML = '<span class="err">❌ خطأ اتصال بالسيرفر</span>'; }
+    }
 
-        async function uploadVoiceprint() {
-            const f = document.getElementById('voiceFile');
-            if (!f.files.length) return alert("اختر ملفاً أولاً");
-            await sendVoiceprintBlob(f.files.item(0));
-        }
-
-        async function sendVoiceprintBlob(fileOrBlob) {
-            const status = document.getElementById('vpStatus');
-            status.innerText = "⏳ جاري حفظ البصمة...";
-            const fd = new FormData();
-            fd.append("file", fileOrBlob, "voiceprint.webm");
-            try {
-                const res = await fetch("/save_voiceprint", { method: "POST", body: fd });
-                const data = await res.json();
-                status.innerHTML = res.ok ? `<span class="success">✅ تم حفظ البصمة (${data.size_kb} KB)</span>` : `<span class="error">❌ ${data.error}</span>`;
-            } catch (e) { status.innerHTML = `<span class="error">❌ خطأ اتصال</span>`; }
-        }
-
-        async function cloneVoiceToVoice() {
-            if (!actingBlob) return alert("سجّل صوتك التمثيلي أولاً");
-            const status = document.getElementById('cloneStatus');
-            const dlBtn = document.getElementById('dlBtn');
-            dlBtn.style.display = "none";
-            status.innerText = "⏳ جاري استنساخ الصوت ونقل المشاعر...";
-            const fd = new FormData();
-            fd.append("acting_audio", actingBlob, "acting.webm");
-            try {
-                const res = await fetch("/clone_voice", { method: "POST", body: fd });
-                const data = await res.json();
-                if (!res.ok) {
-                    status.innerHTML = `<span class="error">❌ ${data.error}</span>`;
-                    return;
+    async function toggleRecord(mode) {
+        currentMode = mode;
+        audioChunks = [];
+        try {
+            const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            mediaRecorder = new MediaRecorder(stream);
+            mediaRecorder.ondataavailable = e => audioChunks.push(e.data);
+            mediaRecorder.onstop = async () => {
+                const blob = new Blob(audioChunks, { type: 'audio/webm' });
+                if (mode === 'target') {
+                    const formData = new FormData();
+                    formData.append('target', blob, 'target.webm');
+                    document.getElementById('targetStatus').innerHTML = '⏳ جاري حفظ البصمة المسجلة...';
+                    const res = await fetch('/save_target', { method: 'POST', body: formData });
+                    const data = await res.json();
+                    document.getElementById('targetStatus').innerHTML = res.ok ? '<span class="ok">✅ ' + data.message + '</span>' : '<span class="err">❌ ' + data.error + '</span>';
+                } else {
+                    sourceBlob = blob;
+                    document.getElementById('previewAudio').src = URL.createObjectURL(blob);
+                    document.getElementById('sourceStatus').innerHTML = '<span class="ok">✅ تم تسجيل الأداء - اسمعه بالأسفل</span>';
                 }
-                const audioUrl = "/get_audio?t=" + new Date().getTime();
-                const player = document.getElementById('resultAudio');
-                player.src = audioUrl;
-                player.load();
-                player.play();
-                dlBtn.href = audioUrl;
-                dlBtn.style.display = "block";
-                status.innerHTML = `<span class="success">✅ تم استنساخ الصوت بنجاح (${data.size_kb} KB)!</span>`;
-            } catch (e) { status.innerHTML = `<span class="error">❌ خطأ: ${e.message}</span>`; }
-        }
-    </script>
-</body>
-</html>'''
+            };
+            mediaRecorder.start();
+            document.getElementById(mode === 'target' ? 'recTargetBtn' : 'recSourceBtn').disabled = true;
+            document.getElementById(mode === 'target' ? 'stopTargetBtn' : 'stopSourceBtn').disabled = false;
+        } catch (e) { alert('يرجى السماح بالوصول للميكروفون'); }
+    }
 
+    function stopRecord(mode) {
+        if (mediaRecorder && mediaRecorder.state !== 'inactive') mediaRecorder.stop();
+        document.getElementById(mode === 'target' ? 'recTargetBtn' : 'recSourceBtn').disabled = false;
+        document.getElementById(mode === 'target' ? 'stopTargetBtn' : 'stopSourceBtn').disabled = true;
+    }
+
+    async function cloneVoice() {
+        const status = document.getElementById('cloneStatus');
+        const btn = document.getElementById('cloneBtn');
+        if (!sourceBlob) { status.innerHTML = '<span class="err">❌ سجل أداءك التمثيلي أولاً</span>'; return; }
+
+        const formData = new FormData();
+        formData.append('source', sourceBlob, 'source.webm');
+        
+        btn.disabled = true;
+        status.innerHTML = '⏳ جاري استنساخ الصوت بنفس مشاعرك (قد يستغرق 20 ثانية)...';
+
+        try {
+            const res = await fetch('/clone', { method: 'POST', body: formData });
+            const data = await res.json();
+            if (res.ok && data.audio_url) {
+                status.innerHTML = '<span class="ok">✅ تم الاستنساخ بنجاح!</span>';
+                const audioEl = document.getElementById('resultAudio');
+                audioEl.src = data.audio_url + '?t=' + new Date().getTime();
+                audioEl.play();
+            } else {
+                status.innerHTML = '<span class="err">❌ ' + (data.error || 'فشل الاستنساخ') + '</span>';
+            }
+        } catch (e) {
+            status.innerHTML = '<span class="err">❌ خطأ اتصال بالسيرفر</span>';
+        }
+        btn.disabled = false;
+    }
+</script>
+</body>
+</html>
+"""
+
+def render_ui():
+    return HTML_UI
+"""
 
