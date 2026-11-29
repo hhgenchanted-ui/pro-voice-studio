@@ -1,16 +1,22 @@
 import os
+import random
 import subprocess
 from flask import Flask, jsonify, request, send_file
 from gradio_client import Client, handle_file
 import imageio_ffmpeg
-import ui
+from ui import render_ui
 
 app = Flask(__name__)
 
-HF_TOKEN = os.environ.get("HF_TOKEN", None)
+# يقرأ المفاتيح المجانية (مفصولة بفاصلة) من إعدادات Render ليعمل 24 ساعة بلا توقف
+tokens_str = os.environ.get("HF_TOKENS", os.environ.get("HF_TOKEN", ""))
+TOKENS = [t.strip() for t in tokens_str.split(",") if t.strip()]
+
 UPLOAD_FOLDER = "/tmp/pro_voice_studio"
 os.makedirs(UPLOAD_FOLDER, exist_ok=True)
+TARGET_WAV = os.path.join(UPLOAD_FOLDER, "target.wav")
 
+# قائمة سيرفرات مجانية تعمل 24 ساعة بالتناوب التلقائي
 SPACES = [
     "Plachta/Seed-VC",
     "tonyassi/voice-clone",
@@ -35,42 +41,46 @@ def convert_to_wav(input_path, output_path):
 
 @app.route("/")
 def index():
-    for attr in dir(ui):
-        if not attr.startswith("__"):
-            val = getattr(ui, attr)
-            if callable(val):
-                return val()
-            if isinstance(val, str) and ("<html" in val.lower() or "<!doctype" in val.lower()):
-                return val
-    return "واجهة التطبيق جاهزة"
+    return render_ui()
+
+@app.route("/save_target", methods=["POST"])
+def save_target():
+    target_file = request.files.get("target")
+    if not target_file:
+        return jsonify({"error": "لم يتم إرسال أي ملف"}), 400
+
+    raw_target = os.path.join(UPLOAD_FOLDER, "raw_target_upload")
+    target_file.save(raw_target)
+    convert_to_wav(raw_target, TARGET_WAV)
+
+    if os.path.exists(TARGET_WAV) and os.path.getsize(TARGET_WAV) > 1000:
+        return jsonify({"message": "تم حفظ البصمة الصوتية بنجاح!"})
+    return jsonify({"error": "فشل معالجة الملف الصوتي، جرب ملفاً آخر"}), 400
 
 @app.route("/clone", methods=["POST"])
 def clone_voice():
-    source_file = request.files.get("source")
-    target_file = request.files.get("target")
+    if not os.path.exists(TARGET_WAV):
+        return jsonify({"error": "يرجى رفع أو تسجيل البصمة الصوتية أولاً"}), 400
 
-    if not source_file or not target_file:
-        return jsonify({"error": "يرجى توفير ملف الأداء الصوتي وملف البصمة"}), 400
+    source_file = request.files.get("source")
+    if not source_file:
+        return jsonify({"error": "يرجى تسجيل أدائك التمثيلي أولاً"}), 400
 
     raw_source = os.path.join(UPLOAD_FOLDER, "raw_source.webm")
-    raw_target = os.path.join(UPLOAD_FOLDER, "raw_target.webm")
     wav_source = os.path.join(UPLOAD_FOLDER, "source.wav")
-    wav_target = os.path.join(UPLOAD_FOLDER, "target.wav")
-
     source_file.save(raw_source)
-    target_file.save(raw_target)
-
     convert_to_wav(raw_source, wav_source)
-    convert_to_wav(raw_target, wav_target)
+
+    current_token = random.choice(TOKENS) if TOKENS else None
 
     for space in SPACES:
         try:
-            client = Client(space, hf_token=HF_TOKEN)
+            client = Client(space, hf_token=current_token)
 
             if space == "Plachta/Seed-VC":
                 result = client.predict(
                     source=handle_file(wav_source),
-                    target=handle_file(wav_target),
+                    target=handle_file(TARGET_WAV),
                     diffusion_steps=25,
                     length_adjust=1.0,
                     inference_cfg_rate=0.7,
@@ -81,10 +91,10 @@ def clone_voice():
                 )
             else:
                 result = client.predict(
-                    handle_file(wav_source), handle_file(wav_target)
+                    handle_file(wav_source), handle_file(TARGET_WAV)
                 )
 
-            output_wav = result if isinstance(result, (list, tuple)) else result
+            output_wav = result[0] if isinstance(result, (list, tuple)) else result
 
             final_mp3 = os.path.join(UPLOAD_FOLDER, "output.mp3")
             ffmpeg_exe = imageio_ffmpeg.get_ffmpeg_exe()
@@ -100,7 +110,7 @@ def clone_voice():
             continue
 
     return (
-        jsonify({"error": "جميع السيرفرات مزدحمة حالياً، يرجى المحاولة بعد دقيقة"}),
+        jsonify({"error": "السيرفرات مزدحمة حالياً، انتظر 10 ثوانٍ واضغط استنساخ مجدداً"}),
         503,
     )
 
@@ -113,6 +123,7 @@ def get_audio():
 
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=int(os.environ.get("PORT", 5000)))
+    
             
             
     
