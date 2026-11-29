@@ -49,15 +49,21 @@ HTML_UI = """<!DOCTYPE html>
     </div>
 
 <script>
-    let mediaRecorder, audioChunks = [], sourceBlob = null, currentMode = '';
+    let mediaRecorder;
+    let audioChunks = new Array();
+    let sourceBlob = null;
+    let currentMode = '';
 
     async function uploadTarget() {
         const fileInput = document.getElementById('targetFile');
         const status = document.getElementById('targetStatus');
-        if (!fileInput.files.length) { status.innerHTML = '<span class="err">❌ اختر ملف صوت أو فيديو أولاً</span>'; return; }
+        if (!fileInput.files.length) {
+            status.innerHTML = '<span class="err">❌ اختر ملف صوت أو فيديو أولاً</span>';
+            return;
+        }
         
         const formData = new FormData();
-        formData.append('target', fileInput.files[0]);
+        formData.append('target', fileInput.files.item(0));
         status.innerHTML = '⏳ جاري رفع وحفظ البصمة...';
         
         try {
@@ -65,12 +71,14 @@ HTML_UI = """<!DOCTYPE html>
             const data = await res.json();
             if (res.ok) status.innerHTML = '<span class="ok">✅ ' + data.message + '</span>';
             else status.innerHTML = '<span class="err">❌ ' + (data.error || 'خطأ في الحفظ') + '</span>';
-        } catch (e) { status.innerHTML = '<span class="err">❌ خطأ اتصال بالسيرفر</span>'; }
+        } catch (e) {
+            status.innerHTML = '<span class="err">❌ خطأ اتصال بالسيرفر</span>';
+        }
     }
 
     async function toggleRecord(mode) {
         currentMode = mode;
-        audioChunks = [];
+        audioChunks = new Array();
         try {
             const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
             mediaRecorder = new MediaRecorder(stream);
@@ -93,7 +101,9 @@ HTML_UI = """<!DOCTYPE html>
             mediaRecorder.start();
             document.getElementById(mode === 'target' ? 'recTargetBtn' : 'recSourceBtn').disabled = true;
             document.getElementById(mode === 'target' ? 'stopTargetBtn' : 'stopSourceBtn').disabled = false;
-        } catch (e) { alert('يرجى السماح بالوصول للميكروفون'); }
+        } catch (e) {
+            alert('يرجى السماح بالوصول للميكروفون');
+        }
     }
 
     function stopRecord(mode) {
@@ -105,7 +115,10 @@ HTML_UI = """<!DOCTYPE html>
     async function cloneVoice() {
         const status = document.getElementById('cloneStatus');
         const btn = document.getElementById('cloneBtn');
-        if (!sourceBlob) { status.innerHTML = '<span class="err">❌ سجل أداءك التمثيلي أولاً</span>'; return; }
+        if (!sourceBlob) {
+            status.innerHTML = '<span class="err">❌ سجل أداءك التمثيلي أولاً</span>';
+            return;
+        }
 
         const formData = new FormData();
         formData.append('source', sourceBlob, 'source.webm');
@@ -136,5 +149,4 @@ HTML_UI = """<!DOCTYPE html>
 
 def render_ui():
     return HTML_UI
-"""
-
+    
