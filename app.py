@@ -3,17 +3,14 @@ import subprocess
 from flask import Flask, jsonify, request, send_file
 from gradio_client import Client, handle_file
 import imageio_ffmpeg
-from ui import render_ui  # تأكد أن هذا يطابق اسم دالة الواجهة في ui.py
+import ui
 
 app = Flask(__name__)
 
-# يقرأ المفتاح المجاني من إعدادات Render لمضاعفة الحصة اليومية
 HF_TOKEN = os.environ.get("HF_TOKEN", None)
-
 UPLOAD_FOLDER = "/tmp/pro_voice_studio"
 os.makedirs(UPLOAD_FOLDER, exist_ok=True)
 
-# قائمة سيرفرات مجانية تعمل 24 ساعة بالتناوب التلقائي
 SPACES = [
     "Plachta/Seed-VC",
     "tonyassi/voice-clone",
@@ -38,12 +35,19 @@ def convert_to_wav(input_path, output_path):
 
 @app.route("/")
 def index():
-    return render_ui()
+    for attr in dir(ui):
+        if not attr.startswith("__"):
+            val = getattr(ui, attr)
+            if callable(val):
+                return val()
+            if isinstance(val, str) and ("<html" in val.lower() or "<!doctype" in val.lower()):
+                return val
+    return "واجهة التطبيق جاهزة"
 
 @app.route("/clone", methods=["POST"])
 def clone_voice():
-    source_file = request.files.get("source")  # الأداء التمثيلي
-    target_file = request.files.get("target")  # البصمة الصوتية
+    source_file = request.files.get("source")
+    target_file = request.files.get("target")
 
     if not source_file or not target_file:
         return jsonify({"error": "يرجى توفير ملف الأداء الصوتي وملف البصمة"}), 400
@@ -109,6 +113,7 @@ def get_audio():
 
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=int(os.environ.get("PORT", 5000)))
+            
             
     
     
